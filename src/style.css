@@ -4,3 +4,11 @@
 .btn:disabled{opacity:.55;cursor:wait}
 
 .workflow{margin:12px 0 0;padding:11px 13px;border:1px solid #5b4a27;border-radius:10px;background:#211e16;color:#e5cc8c;font-size:12px;line-height:1.9}
+
+.manual-survey{margin-top:18px}
+.manual-survey h4{margin:18px 0 10px;color:#e2c16e;font-size:14px}
+.manual-survey .field .fields{grid-template-columns:minmax(0,1fr) 112px;gap:7px}
+.manual-survey .field input,.manual-survey .field select{min-width:0;width:100%;background:#10100f;border:1px solid #494333;border-radius:10px;padding:11px 9px;color:#f4f0e6;font:inherit}
+.manual-survey .field select{direction:rtl;font-size:12px}
+.manual-survey .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:560px){.manual-survey .stats{grid-template-columns:1fr 1fr}.manual-survey .field .fields{grid-template-columns:minmax(0,1fr) 104px}}
