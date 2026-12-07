@@ -4,27 +4,29 @@ import L from "leaflet";
 import { polygonMetrics } from "./geometry/polygon.js";
 import { projectLocal } from "./geometry/geographic.js";
 import { convertSquareMeters } from "./geometry/units.js";
-import type { GeographicPoint } from "./geometry/types.js";
+import type { GeographicPoint, PointSource } from "./geometry/types.js";
 
 const STORAGE_KEY = "geom asaha.projects.v1";
 const MAX_VERTICES = 100;
+const GPS_SAMPLE_COUNT = 3;
 let points: GeographicPoint[] = [];
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("Application root #app was not found");
 
 app.innerHTML = `<main class="shell">
-<header class="top"><div class="brand"><div class="logo">♜</div><div><h1>GeoMasaha</h1><p>حلول القياس والمساحة | Falco Center</p></div></div><span class="tag">مرحلة الخرائط التفاعلية</span></header>
-<section class="intro"><h2>قياس أرضك… ركنًا بعد ركن</h2><p>اختر طبقة الشوارع أو صور الأقمار الصناعية، ثم اضغط على الخريطة لإضافة أركان الأرض. يمكنك أيضًا إدخال الإحداثيات أو تسجيل موقعك.</p></section>
+<header class="top"><div class="brand"><div class="logo">♜</div><div><h1>GeoMasaha</h1><p>حلول القياس والمساحة | Falco Center</p></div></div><span class="tag">اختبار ميداني تجريبي</span></header>
+<section class="intro"><h2>قياس أرضك… ركنًا بعد ركن</h2><p>اختر طبقة الشوارع أو صور الأقمار الصناعية، ثم اضغط على الخريطة لإضافة أركان الأرض. للاختبار الميداني استخدم تسجيل GPS متعدد القراءات عند كل ركن.</p></section>
 <section class="panel map-panel"><div class="map-heading"><h3>خريطة قياس الأرض</h3><span class="map-tip">اضغط على الخريطة لإضافة ركن</span></div><div id="map" role="application" aria-label="خريطة تفاعلية لإضافة أركان الأرض"></div><p class="map-attribution">الخرائط تتطلب اتصالًا بالإنترنت. طبقة الشوارع من OpenStreetMap، وصور الأقمار الصناعية من Esri.</p></section>
 <section class="layout">
 <div class="panel"><h3>إضافة ركن بالإحداثيات</h3><div class="fields"><div class="field"><label for="lat">خط العرض Latitude</label><input id="lat" type="number" step="any" placeholder="25.6872"></div><div class="field"><label for="lon">خط الطول Longitude</label><input id="lon" type="number" step="any" placeholder="32.6396"></div></div>
-<div class="actions"><button class="btn" id="add">إضافة الركن</button><button class="btn secondary" id="gps">تحديد موقعي GPS</button><button class="btn secondary" id="undo">حذف آخر ركن</button><button class="btn danger" id="clear">مسح الكل</button></div>
+<div class="actions"><button class="btn" id="add">إضافة الركن</button><button class="btn secondary" id="gps">تسجيل GPS (3 قراءات)</button><button class="btn secondary" id="undo">حذف آخر ركن</button><button class="btn danger" id="clear">مسح الكل</button></div>
 <p class="status" id="status" aria-live="polite">ابدأ بالضغط على الخريطة أو أدخل إحداثيات الركن الأول.</p><div class="points" id="points"></div>
-<div class="notice">تنبيه الدقة: GPS الهاتف تقديري وقد يتأثر بالمباني والسماء والجهاز. الحساب الحالي يستخدم إسقاطًا محليًا تقريبيًا للمساحات الصغيرة فقط، وليس بديلًا عن أجهزة المساحة أو RTK ولا يصلح لإثبات الحدود القانونية.</div></div>
+<div class="quality" id="quality" aria-live="polite">بيانات GPS: لا توجد قراءات مسجلة بعد.</div>
+<div class="notice">تنبيه الدقة: الهاتف يسجل دقة GPS التي يعلنها نظام التشغيل، وهي تقديرية وليست ضمانًا للخطأ الفعلي. اختر كل ركن من موضع ثابت وواضح، وكرر القياس. لا تستخدم هذه النتائج لإثبات الحدود القانونية أو أعمال الرفع المساحي المعتمدة.</div></div>
 <div class="panel"><h3>نتائج القياس</h3><div class="stats">
 <div class="stat"><small>المساحة بالمتر المربع</small><strong id="m2">—</strong></div><div class="stat"><small>المحيط بالمتر</small><strong id="perimeter">—</strong></div>
 <div class="stat"><small>الفدان</small><strong id="feddan">—</strong></div><div class="stat"><small>القيراط</small><strong id="qirat">—</strong></div><div class="stat"><small>السهم</small><strong id="sahm">—</strong></div><div class="stat"><small>عدد الأركان</small><strong id="count">0 / 100</strong></div></div>
-<div class="actions"><button class="btn secondary" id="save">حفظ القياس على الجهاز</button><button class="btn secondary" id="export">تصدير CSV</button></div><p class="hint" id="saved">الحفظ محلي على هذا المتصفح فقط في هذه النسخة.</p></div>
+<div class="actions"><button class="btn secondary" id="save">حفظ القياس على الجهاز</button><button class="btn secondary" id="export">تصدير CSV للاختبار</button></div><p class="hint" id="saved">الحفظ محلي على هذا المتصفح فقط في هذه النسخة.</p></div>
 </section><footer class="hint" style="text-align:center;margin-top:24px">implemented by Falco-center</footer></main>`;
 
 const get = <T extends Element>(id: string): T => {
@@ -47,11 +49,24 @@ const geometryLayer = L.layerGroup().addTo(map);
 function clearStats() {
   for (const id of ["m2", "perimeter", "feddan", "qirat", "sahm"]) get<HTMLElement>(id).textContent = "—";
 }
+function renderQuality() {
+  const gpsPoints = points.filter(p => p.source === "gps" && Number.isFinite(p.accuracyM));
+  const average = gpsPoints.length
+    ? gpsPoints.reduce((sum, p) => sum + (p.accuracyM ?? 0), 0) / gpsPoints.length
+    : null;
+  get<HTMLElement>("quality").textContent = gpsPoints.length
+    ? `قراءات GPS: ${gpsPoints.length} من ${points.length} أركان · متوسط الدقة المعلنة: ±${average!.toFixed(1)} م · كل ركن GPS مبني على ${GPS_SAMPLE_COUNT} محاولات واختيرت أفضل قراءة معلنة.`
+    : "بيانات GPS: لا توجد قراءات GPS مسجلة؛ الأركان الحالية يدوية أو من الخريطة.";
+}
 function drawGeometry() {
   geometryLayer.clearLayers();
   const latlngs = points.map(p => L.latLng(p.latitude, p.longitude));
   for (let i = 0; i < latlngs.length; i++) {
-    L.marker(latlngs[i]!).bindTooltip(`الركن ${i + 1}`).addTo(geometryLayer);
+    const p = points[i]!;
+    const detail = p.source === "gps" && Number.isFinite(p.accuracyM)
+      ? ` · دقة معلنة ±${p.accuracyM!.toFixed(1)} م`
+      : "";
+    L.marker(latlngs[i]!).bindTooltip(`الركن ${i + 1}${detail}`).addTo(geometryLayer);
   }
   if (latlngs.length === 2) L.polyline(latlngs, { color: "#e5bd5d", weight: 3 }).addTo(geometryLayer);
   if (latlngs.length >= 3) {
@@ -65,9 +80,11 @@ function drawGeometry() {
 }
 function render() {
   get<HTMLElement>("count").textContent = `${points.length} / ${MAX_VERTICES}`;
-  get<HTMLElement>("points").innerHTML = points.map((p, i) =>
-    `<div class="point"><span>#${i + 1} · ${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}</span><span>مسجل</span></div>`
-  ).join("");
+  get<HTMLElement>("points").innerHTML = points.map((p, i) => {
+    const method = p.source === "gps" ? `GPS ±${(p.accuracyM ?? 0).toFixed(1)}م` : p.source === "manual" ? "يدوي" : "الخريطة";
+    return `<div class="point"><span>#${i + 1} · ${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}</span><span>${method}</span></div>`;
+  }).join("");
+  renderQuality();
   drawGeometry();
   if (points.length < 3) { clearStats(); if (points.length === 2) say("أضف الركن الثالث لحساب المساحة."); return; }
   try {
@@ -78,56 +95,95 @@ function render() {
     get<HTMLElement>("feddan").textContent = units.feddan.toFixed(4);
     get<HTMLElement>("qirat").textContent = units.qirat.toFixed(3);
     get<HTMLElement>("sahm").textContent = units.sahm.toFixed(2);
-    say("تم تحديث الشكل والنتائج. راجع تنبيه الدقة قبل الاعتماد على القياس.");
+    say("تم تحديث الشكل والنتائج. راجع دقة GPS والتنبيه قبل الاعتماد على القياس.");
   } catch (error) {
     clearStats();
     say(error instanceof Error ? error.message : "تعذر حساب المضلع؛ راجع ترتيب الأركان.");
   }
 }
-function addPoint(point: GeographicPoint) {
+function addPoint(point: GeographicPoint, source: PointSource = point.source ?? "manual") {
   if (!Number.isFinite(point.latitude) || !Number.isFinite(point.longitude) ||
       Math.abs(point.latitude) > 90 || Math.abs(point.longitude) > 180) {
     say("الإحداثيات غير صحيحة."); return;
   }
   if (points.length >= MAX_VERTICES) { say("وصلت إلى الحد الأقصى: 100 ركن."); return; }
-  points.push(point);
+  points.push({ ...point, source });
   get<HTMLInputElement>("lat").value = String(point.latitude);
   get<HTMLInputElement>("lon").value = String(point.longitude);
   render();
 }
+function getPosition(): Promise<GeolocationPosition> {
+  return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, {
+    enableHighAccuracy: true, timeout: 25000, maximumAge: 0
+  }));
+}
 map.on("click", event => {
-  addPoint({ latitude: event.latlng.lat, longitude: event.latlng.lng });
+  addPoint({ latitude: event.latlng.lat, longitude: event.latlng.lng, source: "map" }, "map");
 });
 get<HTMLButtonElement>("add").onclick = () => {
   const lat = get<HTMLInputElement>("lat").value;
   const lon = get<HTMLInputElement>("lon").value;
   if (!lat || !lon) { say("أدخل خط العرض وخط الطول أولًا."); return; }
-  addPoint({ latitude: Number(lat), longitude: Number(lon) });
+  addPoint({ latitude: Number(lat), longitude: Number(lon), source: "manual" }, "manual");
 };
-get<HTMLButtonElement>("gps").onclick = () => {
+get<HTMLButtonElement>("gps").onclick = async () => {
   if (!navigator.geolocation) { say("المتصفح لا يدعم تحديد الموقع."); return; }
-  say("جارٍ طلب موقعك…");
-  navigator.geolocation.getCurrentPosition(position => {
-    const point = { latitude: position.coords.latitude, longitude: position.coords.longitude };
-    map.setView([point.latitude, point.longitude], 18);
-    addPoint(point);
-    say(`تم تسجيل الموقع. دقة الجهاز المعلنة ±${Math.round(position.coords.accuracy)} متر.`);
-  }, error => say(error.message), { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+  if (points.length >= MAX_VERTICES) { say("وصلت إلى الحد الأقصى: 100 ركن."); return; }
+  const button = get<HTMLButtonElement>("gps");
+  button.disabled = true;
+  say(`جارٍ جمع ${GPS_SAMPLE_COUNT} قراءات GPS… ابقَ ثابتًا في موضع الركن.`);
+  try {
+    const readings: GeolocationPosition[] = [];
+    for (let i = 0; i < GPS_SAMPLE_COUNT; i++) {
+      say(`قراءة GPS ${i + 1} من ${GPS_SAMPLE_COUNT}… ابقَ ثابتًا.`);
+      readings.push(await getPosition());
+      if (i < GPS_SAMPLE_COUNT - 1) await new Promise(resolve => window.setTimeout(resolve, 1200));
+    }
+    const best = readings.reduce((a, b) => a.coords.accuracy <= b.coords.accuracy ? a : b);
+    const point: GeographicPoint = {
+      latitude: best.coords.latitude,
+      longitude: best.coords.longitude,
+      accuracyM: best.coords.accuracy,
+      timestampMs: best.timestamp,
+      source: "gps",
+      sampleCount: readings.length
+    };
+    map.setView([point.latitude, point.longitude], 19);
+    addPoint(point, "gps");
+    say(`تم حفظ أفضل قراءة من ${readings.length}. الدقة الأفقية المعلنة ±${point.accuracyM!.toFixed(1)} متر؛ هذه قيمة تقديرية وليست ضمانًا للدقة الفعلية.`);
+  } catch (error) {
+    const message = error instanceof GeolocationPositionError
+      ? error.code === error.PERMISSION_DENIED ? "تم رفض إذن الموقع. اسمح للمتصفح باستخدام الموقع ثم أعد المحاولة."
+        : error.code === error.POSITION_UNAVAILABLE ? "إشارة الموقع غير متاحة حاليًا؛ جرّب مكانًا مفتوحًا."
+        : "انتهت مهلة قراءة GPS؛ أعد المحاولة في مكان مفتوح."
+      : "تعذر تسجيل GPS؛ تحقق من إذن الموقع والاتصال بخدمات الموقع.";
+    say(message);
+  } finally {
+    button.disabled = false;
+  }
 };
 get<HTMLButtonElement>("undo").onclick = () => { points.pop(); render(); };
 get<HTMLButtonElement>("clear").onclick = () => { points = []; render(); say("تم مسح النقاط من الشاشة."); };
 get<HTMLButtonElement>("save").onclick = () => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(points));
-    get<HTMLElement>("saved").textContent = "تم حفظ النقاط محليًا على هذا الجهاز.";
+    get<HTMLElement>("saved").textContent = "تم حفظ الإحداثيات وبيانات جودة GPS محليًا على هذا الجهاز.";
   } catch { say("تعذر الحفظ المحلي."); }
 };
 get<HTMLButtonElement>("export").onclick = () => {
-  const rows = [["point", "latitude", "longitude"], ...points.map((p, i) => [String(i + 1), String(p.latitude), String(p.longitude)])];
+  const rows = [
+    ["point", "latitude", "longitude", "source", "accuracy_m", "sample_count", "timestamp_iso"],
+    ...points.map((p, i) => [
+      String(i + 1), String(p.latitude), String(p.longitude), p.source ?? "unknown",
+      p.accuracyM === undefined ? "" : String(p.accuracyM),
+      p.sampleCount === undefined ? "" : String(p.sampleCount),
+      p.timestampMs === undefined ? "" : new Date(p.timestampMs).toISOString()
+    ])
+  ];
   const blob = new Blob(["\uFEFF" + rows.map(row => row.join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.href = url; link.download = "geom asaha-points.csv"; link.click(); URL.revokeObjectURL(url);
+  link.href = url; link.download = "GeoMasaha-field-test.csv"; link.click(); URL.revokeObjectURL(url);
 };
 try {
   const saved = localStorage.getItem(STORAGE_KEY);
