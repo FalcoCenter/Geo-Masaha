@@ -58,7 +58,8 @@ const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/servi
 });
 street.addTo(map);
 L.control.layers({ "الشوارع": street, "الأقمار الصناعية": satellite }, undefined, { position: "topright" }).addTo(map);
-const geometryLayer = L.layerGroup().addTo(map);\nlet manualSketchMode: "offline" | "map" = "offline";
+const geometryLayer = L.layerGroup().addTo(map);
+let manualSketchMode: "offline" | "map" = "offline";
 
 function clearStats() {
   for (const id of ["m2", "perimeter", "feddan", "qirat", "sahm"]) get<HTMLElement>(id).textContent = "—";
@@ -235,7 +236,8 @@ get<HTMLButtonElement>("export").onclick = () => {
       ]);
     })
   ];
-  const blob = new Blob(["\uFEFF" + rows.map(row => row.join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob(["\uFEFF" + rows.map(row => row.join(",")).join("
+")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url; link.download = "GeoMasaha-field-test.csv"; link.click(); URL.revokeObjectURL(url);
