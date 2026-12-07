@@ -17,6 +17,12 @@ describe("manual side and diagonal survey", () => {
     expect(result.triangleAreasM2).toHaveLength(2);
   });
 
+  it("uses the optional second quadrilateral diagonal as an independent check", () => {
+    const result = calculateManualSurvey([10, 20, 10, 20], { 2: Math.sqrt(500) }, Math.sqrt(500));
+    expect(result.areaM2).toBeCloseTo(200, 8);
+    expect(result.crossCheckAreaM2).toBeCloseTo(200, 8);
+  });
+
   it("requests the minimum n-3 fan diagonals for a convex polygon", () => {
     expect(requiredFanDiagonals(5).map(d => d.to)).toEqual(["C", "D"]);
   });
