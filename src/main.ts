@@ -10,6 +10,7 @@ const STORAGE_KEY = "geom asaha.projects.v1";
 const MAX_VERTICES = 100;
 const GPS_SAMPLE_COUNT = 3;
 let points: GeographicPoint[] = [];
+let pendingGpsPointIndex: number | null = null;
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("Application root #app was not found");
 
@@ -19,7 +20,7 @@ app.innerHTML = `<main class="shell">
 <section class="panel map-panel"><div class="map-heading"><h3>خريطة قياس الأرض</h3><span class="map-tip">اضغط على الخريطة لإضافة ركن</span></div><div id="map" role="application" aria-label="خريطة تفاعلية لإضافة أركان الأرض"></div><p class="map-attribution">الخرائط تتطلب اتصالًا بالإنترنت. طبقة الشوارع من OpenStreetMap، وصور الأقمار الصناعية من Esri.</p></section>
 <section class="layout">
 <div class="panel"><h3>إضافة ركن بالإحداثيات</h3><div class="fields"><div class="field"><label for="lat">خط العرض Latitude</label><input id="lat" type="number" step="any" placeholder="25.6872"></div><div class="field"><label for="lon">خط الطول Longitude</label><input id="lon" type="number" step="any" placeholder="32.6396"></div></div>
-<div class="actions"><button class="btn" id="add">إضافة الركن</button><button class="btn secondary" id="gps">تسجيل GPS (3 قراءات)</button><button class="btn secondary" id="undo">حذف آخر ركن</button><button class="btn danger" id="clear">مسح الكل</button></div>
+<p class="workflow">طريقة التسجيل: أضف الركن أولًا ثم اضغط GPS ليحدّث نفس الركن بثلاث قراءات، أو اضغط GPS مباشرة لإنشاء ركن جديد. لا تضغط «إضافة الركن» مرة ثانية بعد نجاح GPS.</p><div class="actions"><button class="btn" id="add">إضافة الركن</button><button class="btn secondary" id="gps">تسجيل GPS (3 قراءات)</button><button class="btn secondary" id="undo">حذف آخر ركن</button><button class="btn danger" id="clear">مسح الكل</button></div>
 <p class="status" id="status" aria-live="polite">ابدأ بالضغط على الخريطة أو أدخل إحداثيات الركن الأول.</p><div class="points" id="points"></div>
 <div class="quality" id="quality" aria-live="polite">بيانات GPS: لا توجد قراءات مسجلة بعد.</div>
 <div class="notice">تنبيه الدقة: الهاتف يسجل دقة GPS التي يعلنها نظام التشغيل، وهي تقديرية وليست ضمانًا للخطأ الفعلي. اختر كل ركن من موضع ثابت وواضح، وكرر القياس. لا تستخدم هذه النتائج لإثبات الحدود القانونية أو أعمال الرفع المساحي المعتمدة.</div></div>
@@ -51,11 +52,12 @@ function clearStats() {
 }
 function renderQuality() {
   const gpsPoints = points.filter(p => p.source === "gps" && Number.isFinite(p.accuracyM));
+  const sampleTotal = gpsPoints.reduce((sum, p) => sum + (p.gpsSamples?.length ?? p.sampleCount ?? 0), 0);
   const average = gpsPoints.length
     ? gpsPoints.reduce((sum, p) => sum + (p.accuracyM ?? 0), 0) / gpsPoints.length
     : null;
   get<HTMLElement>("quality").textContent = gpsPoints.length
-    ? `قراءات GPS: ${gpsPoints.length} من ${points.length} أركان · متوسط الدقة المعلنة: ±${average!.toFixed(1)} م · كل ركن GPS مبني على ${GPS_SAMPLE_COUNT} محاولات واختيرت أفضل قراءة معلنة.`
+    ? `أركان GPS: ${gpsPoints.length} من ${points.length} · إجمالي القراءات الخام المحفوظة: ${sampleTotal} · متوسط الدقة المعلنة للقراءة المختارة: ±${average!.toFixed(1)} م. جميع العينات محفوظة في CSV.`
     : "بيانات GPS: لا توجد قراءات GPS مسجلة؛ الأركان الحالية يدوية أو من الخريطة.";
 }
 function drawGeometry() {
@@ -81,7 +83,7 @@ function drawGeometry() {
 function render() {
   get<HTMLElement>("count").textContent = `${points.length} / ${MAX_VERTICES}`;
   get<HTMLElement>("points").innerHTML = points.map((p, i) => {
-    const method = p.source === "gps" ? `GPS ±${(p.accuracyM ?? 0).toFixed(1)}م` : p.source === "manual" ? "يدوي" : "الخريطة";
+    const method = p.source === "gps" ? `GPS · ${p.gpsSamples?.length ?? p.sampleCount ?? 0} عينات · ±${(p.accuracyM ?? 0).toFixed(1)}م` : p.source === "manual" ? "يدوي · بانتظار GPS اختياري" : "الخريطة · بانتظار GPS اختياري";
     return `<div class="point"><span>#${i + 1} · ${p.latitude.toFixed(6)}, ${p.longitude.toFixed(6)}</span><span>${method}</span></div>`;
   }).join("");
   renderQuality();
@@ -108,6 +110,7 @@ function addPoint(point: GeographicPoint, source: PointSource = point.source ?? 
   }
   if (points.length >= MAX_VERTICES) { say("وصلت إلى الحد الأقصى: 100 ركن."); return; }
   points.push({ ...point, source });
+  pendingGpsPointIndex = source === "gps" ? null : points.length - 1;
   get<HTMLInputElement>("lat").value = String(point.latitude);
   get<HTMLInputElement>("lon").value = String(point.longitude);
   render();
@@ -146,11 +149,25 @@ get<HTMLButtonElement>("gps").onclick = async () => {
       accuracyM: best.coords.accuracy,
       timestampMs: best.timestamp,
       source: "gps",
-      sampleCount: readings.length
+      sampleCount: readings.length,
+      gpsSamples: readings.map(r => ({
+        latitude: r.coords.latitude,
+        longitude: r.coords.longitude,
+        accuracyM: r.coords.accuracy,
+        timestampMs: r.timestamp
+      }))
     };
     map.setView([point.latitude, point.longitude], 19);
-    addPoint(point, "gps");
-    say(`تم حفظ أفضل قراءة من ${readings.length}. الدقة الأفقية المعلنة ±${point.accuracyM!.toFixed(1)} متر؛ هذه قيمة تقديرية وليست ضمانًا للدقة الفعلية.`);
+    if (pendingGpsPointIndex !== null && pendingGpsPointIndex === points.length - 1) {
+      points[pendingGpsPointIndex] = point;
+      pendingGpsPointIndex = null;
+      get<HTMLInputElement>("lat").value = String(point.latitude);
+      get<HTMLInputElement>("lon").value = String(point.longitude);
+      render();
+    } else {
+      addPoint(point, "gps");
+    }
+    say(`تم حفظ الركن ${points.length} مع ${readings.length} قراءات GPS منفصلة. أفضل دقة معلنة ±${point.accuracyM!.toFixed(1)} متر؛ القيمة تقديرية وليست ضمانًا للدقة الفعلية.`);
   } catch (error) {
     const message = error instanceof GeolocationPositionError
       ? error.code === error.PERMISSION_DENIED ? "تم رفض إذن الموقع. اسمح للمتصفح باستخدام الموقع ثم أعد المحاولة."
@@ -162,8 +179,8 @@ get<HTMLButtonElement>("gps").onclick = async () => {
     button.disabled = false;
   }
 };
-get<HTMLButtonElement>("undo").onclick = () => { points.pop(); render(); };
-get<HTMLButtonElement>("clear").onclick = () => { points = []; render(); say("تم مسح النقاط من الشاشة."); };
+get<HTMLButtonElement>("undo").onclick = () => { points.pop(); pendingGpsPointIndex = null; render(); };
+get<HTMLButtonElement>("clear").onclick = () => { points = []; pendingGpsPointIndex = null; render(); say("تم مسح النقاط من الشاشة."); };
 get<HTMLButtonElement>("save").onclick = () => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(points));
@@ -172,13 +189,21 @@ get<HTMLButtonElement>("save").onclick = () => {
 };
 get<HTMLButtonElement>("export").onclick = () => {
   const rows = [
-    ["point", "latitude", "longitude", "source", "accuracy_m", "sample_count", "timestamp_iso"],
-    ...points.map((p, i) => [
-      String(i + 1), String(p.latitude), String(p.longitude), p.source ?? "unknown",
-      p.accuracyM === undefined ? "" : String(p.accuracyM),
-      p.sampleCount === undefined ? "" : String(p.sampleCount),
-      p.timestampMs === undefined ? "" : new Date(p.timestampMs).toISOString()
-    ])
+    ["point", "record_type", "latitude", "longitude", "selected_accuracy_m", "sample_count", "sample_index", "sample_latitude", "sample_longitude", "sample_accuracy_m", "sample_timestamp_iso"],
+    ...points.flatMap((p, i) => {
+      if (p.source !== "gps" || !p.gpsSamples?.length) {
+        return [[String(i + 1), p.source ?? "unknown", String(p.latitude), String(p.longitude),
+          p.accuracyM === undefined ? "" : String(p.accuracyM),
+          p.sampleCount === undefined ? "" : String(p.sampleCount), "", "", "", "",
+          p.timestampMs === undefined ? "" : new Date(p.timestampMs).toISOString()]];
+      }
+      return p.gpsSamples.map((sample, sampleIndex) => [
+        String(i + 1), "gps_sample", String(p.latitude), String(p.longitude),
+        p.accuracyM === undefined ? "" : String(p.accuracyM), String(p.gpsSamples!.length),
+        String(sampleIndex + 1), String(sample.latitude), String(sample.longitude),
+        String(sample.accuracyM), new Date(sample.timestampMs).toISOString()
+      ]);
+    })
   ];
   const blob = new Blob(["\uFEFF" + rows.map(row => row.join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
