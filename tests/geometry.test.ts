@@ -20,7 +20,7 @@ describe("polygon geometry",()=>{
  it("calculates a concave parcel from its sides and the selected internal diagonals",()=>{
    const points=[{x:0,y:0},{x:4,y:0},{x:4,y:4},{x:2,y:2},{x:0,y:4}];
    const triangles=triangulatePolygon(points);
-   const sides=[4,4,Math.SQRT8,Math.SQRT8,4];
+   const sides=[4,4,Math.sqrt(8),Math.sqrt(8),4];
    const diagonals:Record<string,number>={};
    const boundary=new Set(["0-1","1-2","2-3","3-4","0-4"]);
    const keys=new Set<string>();
@@ -29,7 +29,7 @@ describe("polygon geometry",()=>{
    keys.forEach(k=>{const [a,b]=k.split("-").map(Number);diagonals[k]=Math.hypot(points[a!]!.x-points[b!]!.x,points[a!]!.y-points[b!]!.y);});
    const result=calculateMeasuredTriangulation(sides,diagonals,triangles);
    expect(result.areaM2).toBeCloseTo(12,8);
-   expect(result.perimeterM).toBeCloseTo(12+2*Math.SQRT8,8);
+   expect(result.perimeterM).toBeCloseTo(12+2*Math.sqrt(8),8);
  });
  it("triangulates clockwise concave polygons",()=>{
    const points=[{x:0,y:4},{x:2,y:2},{x:4,y:4},{x:4,y:0},{x:0,y:0}];
