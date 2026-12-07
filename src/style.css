@@ -12,3 +12,10 @@
 .manual-survey .field select{direction:rtl;font-size:12px}
 .manual-survey .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:560px){.manual-survey .stats{grid-template-columns:1fr 1fr}.manual-survey .field .fields{grid-template-columns:minmax(0,1fr) 104px}}
+
+.sketch-tools{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+#offline-sketch-wrap{width:100%;overflow:hidden;border:1px solid #645431;border-radius:12px;background:#11110f;margin:12px 0}
+#offline-sketch{display:block;width:100%;height:auto;aspect-ratio:900/420;cursor:crosshair;touch-action:pan-y}
+#manual-sides{margin-top:14px}
+#manual-sides .field{margin-bottom:8px}
+#manual-diagonals .field{margin-top:8px}
