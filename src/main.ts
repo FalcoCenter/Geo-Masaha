@@ -40,7 +40,7 @@ app.innerHTML = `<main class="shell">
 <div class="actions"><button class="btn" id="manual-calculate" type="button">احسب المساحة اليدوية</button></div>
 <div class="quality" id="manual-guidance" aria-live="polite">ابدأ بإدخال ثلاثة أضلاع على الأقل.</div>
 <div class="stats"><div class="stat"><small>المساحة اليدوية (م²)</small><strong id="manual-area">—</strong></div><div class="stat"><small>المحيط اليدوي (م)</small><strong id="manual-perimeter">—</strong></div><div class="stat"><small>عدد المثلثات</small><strong id="manual-triangles">—</strong></div></div>
-<p class="notice">حساب الإحداثيات يدعم الأرض المحدبة والمقعرة بشرط أن يكون الحد مغلقًا وغير متقاطع. أما القياس اليدوي الحالي بالأضلاع والأقطار فيفترض أرضًا محدبة؛ وللأرض المقعرة يلزم رسم شكلها أو إدخال اتجاهات/زوايا إضافية لتحديد تقسيم داخلي صحيح. لا يمكن استنتاج المساحة من أطوال الأضلاع وحدها في كل الأشكال.</p>
+<p class="notice">القياس اليدوي يقبل رسم الأرض المحدبة والمقعرة على مساحة مستقلة أو فوق الخريطة، ثم يقترح تقسيمًا داخليًا صالحًا. يلزم إدخال أطوال الأضلاع والأقطار الخضراء للحصول على المساحة؛ الرسم التقريبي وحده لا يحدد المساحة الحقيقية. لا يمكن استنتاج المساحة من أطوال الأضلاع وحدها في كل الأشكال.</p>
 </section><footer class="hint" style="text-align:center;margin-top:24px">implemented by Falco-center</footer></main>`;
 
 const get = <T extends Element>(id: string): T => {
@@ -273,7 +273,7 @@ function redrawSketch(){
    offlineCtx.strokeStyle="#e5bd5d";offlineCtx.lineWidth=4;offlineCtx.stroke();
    if(manualSketchClosed){offlineCtx.fillStyle="rgba(200,163,77,.16)";offlineCtx.fill();}
    pts.forEach((p,i)=>{offlineCtx.beginPath();offlineCtx.arc(p.x*offlineCanvas.width,p.y*offlineCanvas.height,9,0,Math.PI*2);offlineCtx.fillStyle="#e5bd5d";offlineCtx.fill();offlineCtx.fillStyle="#17140d";offlineCtx.font="bold 16px Cairo";offlineCtx.fillText(vertexLabel(i),p.x*offlineCanvas.width+12,p.y*offlineCanvas.height-10);});
-   if(manualSketchClosed) manualTriangles.forEach(t=>{const a=pts[t.a]!,b=pts[t.b]!,c=pts[t.c]!;offlineCtx.beginPath();offlineCtx.moveTo(a.x*offlineCanvas.width,a.y*offlineCanvas.height);offlineCtx.lineTo(b.x*offlineCanvas.width,b.y*offlineCanvas.height);offlineCtx.lineTo(c.x*offlineCanvas.width,c.y*offlineCanvas.height);offlineCtx.closePath();offlineCtx.strokeStyle="#7dbb8b";offlineCtx.lineWidth=2;offlineCtx.stroke();});
+   if(manualSketchClosed) manualDiagonalKeys.forEach(k=>{const [a,b]=k.split("-").map(Number),p=pts[a!]!,q=pts[b!]!;offlineCtx.beginPath();offlineCtx.moveTo(p.x*offlineCanvas.width,p.y*offlineCanvas.height);offlineCtx.lineTo(q.x*offlineCanvas.width,q.y*offlineCanvas.height);offlineCtx.strokeStyle="#7dbb8b";offlineCtx.lineWidth=3;offlineCtx.stroke();});
   }
  }
  sketchLayer.clearLayers();
@@ -281,7 +281,7 @@ function redrawSketch(){
   const ll=manualSketchPoints.map(p=>L.latLng(p.y,p.x));
   ll.forEach((p,i)=>L.marker(p).bindTooltip("الركن "+String.fromCharCode(65+i)).addTo(sketchLayer));
   if(ll.length>=2)L.polyline(manualSketchClosed?[...ll,ll[0]!]:ll,{color:"#e5bd5d",weight:3}).addTo(sketchLayer);
-  if(manualSketchClosed)manualTriangles.forEach(t=>L.polyline([ll[t.a]!,ll[t.b]!,ll[t.c]!,ll[t.a]!],{color:"#7dbb8b",weight:2,dashArray:"5 5"}).addTo(sketchLayer));
+  if(manualSketchClosed)manualDiagonalKeys.forEach(k=>{const [a,b]=k.split("-").map(Number);L.polyline([ll[a!]!,ll[b!]!],{color:"#7dbb8b",weight:3,dashArray:"5 5"}).addTo(sketchLayer);});
  }
  get<HTMLElement>("offline-sketch-wrap").style.display=manualSketchMode==="offline"?"block":"none";
  get<HTMLElement>("sketch-help").textContent=manualSketchMode==="offline"?"ارسم بالنقر داخل المساحة. يمكنك تقريب شكل الأرض المقعّر أو غير المنتظم.":"انقر على الخريطة لإضافة الأركان بالترتيب؛ استخدم طبقة الشوارع أو الأقمار الصناعية كمرجع.";
