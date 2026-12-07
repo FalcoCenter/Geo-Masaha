@@ -3,7 +3,7 @@ import "./style.css";
 import L from "leaflet";
 import { polygonMetrics, triangulatePolygon } from "./geometry/polygon.js";
 import { calculateMeasuredTriangulation } from "./geometry/measured-triangulation.js";
-import { calculateManualSurvey, vertexLabel } from "./geometry/manual-survey.js";
+import { vertexLabel } from "./geometry/manual-survey.js";
 import { projectLocal } from "./geometry/geographic.js";
 import { convertSquareMeters } from "./geometry/units.js";
 import type { GeographicPoint, PointSource } from "./geometry/types.js";
@@ -133,9 +133,6 @@ function getPosition(): Promise<GeolocationPosition> {
     enableHighAccuracy: true, timeout: 25000, maximumAge: 0
   }));
 }
-map.on("click", event => {
-  addPoint({ latitude: event.latlng.lat, longitude: event.latlng.lng, source: "map" }, "map");
-});
 get<HTMLButtonElement>("add").onclick = () => {
   const lat = get<HTMLInputElement>("lat").value;
   const lon = get<HTMLInputElement>("lon").value;
@@ -246,7 +243,6 @@ get<HTMLButtonElement>("export").onclick = () => {
 try {
 
 type SketchPoint={x:number;y:number};
-let manualSketchMode:"offline"|"map"="offline";
 let manualSketchPoints:SketchPoint[]=[];
 let manualSketchClosed=false;
 let manualTriangles:{a:number;b:number;c:number}[]=[];
@@ -307,6 +303,15 @@ function addSketchPoint(p:SketchPoint){
  manualSketchPoints.push(p);refreshManualShape();
  get<HTMLElement>("manual-guidance").textContent="تمت إضافة الركن "+String.fromCharCode(64+manualSketchPoints.length)+". أدخل أطوال الأضلاع بالترتيب.";
 }
+map.on("click", event => {
+  if (manualSketchMode === "map") {
+    addSketchPoint({ x: event.latlng.lng, y: event.latlng.lat });
+    get<HTMLElement>("manual-guidance").textContent = `تمت إضافة الركن ${vertexLabel(manualSketchPoints.length - 1)} من الخريطة. أكمل بقية الأركان بالترتيب.`;
+    return;
+  }
+  addPoint({ latitude: event.latlng.lat, longitude: event.latlng.lng, source: "map" }, "map");
+});
+
 offlineCanvas.addEventListener("click",e=>{
  if(manualSketchMode!=="offline")return;
  const r=offlineCanvas.getBoundingClientRect();
@@ -344,6 +349,17 @@ get<HTMLButtonElement>("manual-calculate").onclick=()=>{
   const sides=manualSideValues.map(x=>manualMeters(x.value,x.unit));
   const diagonals:Record<string,number>={};
   manualDiagonalKeys.forEach(k=>{const x=manualDiagonalValues.get(k)!;diagonals[k]=manualMeters(x.value,x.unit);});
+  if (manualSideValues.some(x => !x.value.trim() || !Number.isFinite(manualMeters(x.value, x.unit)) || manualMeters(x.value, x.unit) <= 0)) {
+    throw new Error("أدخل طولًا صحيحًا وموجبًا لكل ضلع، بما في ذلك الضلع الأخير الذي يغلق الأرض.");
+  }
+  const missingDiagonal = manualDiagonalKeys.find(k => {
+    const item = manualDiagonalValues.get(k);
+    return !item || !item.value.trim() || !Number.isFinite(manualMeters(item.value, item.unit)) || manualMeters(item.value, item.unit) <= 0;
+  });
+  if (missingDiagonal) {
+    const [a,b] = missingDiagonal.split("-").map(Number);
+    throw new Error(`أدخل طول القطر ${vertexLabel(a!)}–${vertexLabel(b!)} الظاهر باللون الأخضر.`);
+  }
   const result=calculateMeasuredTriangulation(sides,diagonals,manualTriangles);
   get<HTMLElement>("manual-area").textContent=result.areaM2.toFixed(2);
   get<HTMLElement>("manual-perimeter").textContent=result.perimeterM.toFixed(2);
@@ -352,25 +368,6 @@ get<HTMLButtonElement>("manual-calculate").onclick=()=>{
  }catch(e){for(const id of ["manual-area","manual-perimeter","manual-triangles"])get<HTMLElement>(id).textContent="—";get<HTMLElement>("manual-guidance").textContent=e instanceof Error?e.message:"تعذر الحساب؛ راجع الأطوال والرسم.";}
 };
 manualRenderInputs();redrawSketch();};
-get<HTMLButtonElement>("manual-reset").onclick=()=>{manualSideValues.splice(0,manualSideValues.length,{value:"",unit:"m"},{value:"",unit:"m"},{value:"",unit:"m"});manualDiagonalValues.clear();manualBDValue={value:"",unit:"m"};manualRenderInputs();for(const id of ["manual-area","manual-perimeter","manual-triangles"])get<HTMLElement>(id).textContent="—";get<HTMLElement>("manual-guidance").textContent="تمت إعادة الضبط.";};
-get<HTMLButtonElement>("manual-calculate").onclick=()=>{
-  try{
-    const sides=manualSideValues.map(x=>manualMeters(x.value,x.unit));
-    const diagonals:Record<number,number>={};
-    for(const [i,x] of manualDiagonalValues)diagonals[i]=manualMeters(x.value,x.unit);
-    const bd=manualSideValues.length===4&&manualBDValue.value.trim()?manualMeters(manualBDValue.value,manualBDValue.unit):undefined;
-    const result=calculateManualSurvey(sides,diagonals,bd);
-    get<HTMLElement>("manual-area").textContent=result.areaM2.toFixed(2);
-    get<HTMLElement>("manual-perimeter").textContent=result.perimeterM.toFixed(2);
-    get<HTMLElement>("manual-triangles").textContent=String(result.triangleAreasM2.length);
-    get<HTMLElement>("manual-guidance").textContent=result.crossCheckAreaM2===undefined?"اكتمل الحساب. القطر الثاني اختياري ولم يُستخدم للتحقق.":"اكتمل الحساب واجتاز القطر الثاني فحص التوافق؛ مساحة التحقق "+result.crossCheckAreaM2.toFixed(2)+" م².";
-  }catch(error){
-    for(const id of ["manual-area","manual-perimeter","manual-triangles"])get<HTMLElement>(id).textContent="—";
-    get<HTMLElement>("manual-guidance").textContent=error instanceof Error?error.message:"تعذر الحساب؛ راجع الأطوال.";
-  }
-};
-manualRenderInputs();
-
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
     const parsed: unknown = JSON.parse(saved);
