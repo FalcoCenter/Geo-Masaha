@@ -22,3 +22,55 @@ export function signedArea(points: readonly Point2D[]): number { let sum=0;for(l
 export function polygonArea(points: readonly Point2D[]): number { validatePolygon(points);return Math.abs(signedArea(points)); }
 export function polygonPerimeter(points: readonly Point2D[]): number { validatePolygon(points);let total=0;for(let i=0;i<points.length;i++){const a=points[i]!,b=points[(i+1)%points.length]!;total+=Math.hypot(b.x-a.x,b.y-a.y);}return total; }
 export function polygonMetrics(points: readonly Point2D[]): PolygonMetrics { return {areaM2:polygonArea(points),perimeterM:polygonPerimeter(points)}; }
+
+export interface PolygonTriangle { a: number; b: number; c: number; }
+
+/** Ear-clipping triangulation for simple polygons, including concave polygons.
+ * Returned indices refer to the original points array. The polygon must be
+ * simple and non-self-intersecting; coordinates must use a consistent planar
+ * projection (the caller handles geographic projection).
+ */
+export function triangulatePolygon(points: readonly Point2D[]): PolygonTriangle[] {
+  validatePolygon(points);
+  const remaining = points.map((_, index) => index);
+  const orientation = Math.sign(signedArea(points));
+  const triangles: PolygonTriangle[] = [];
+  const pointInTriangle = (p: Point2D, a: Point2D, b: Point2D, c: Point2D): boolean => {
+    const c1 = cross(a, b, p) * orientation;
+    const c2 = cross(b, c, p) * orientation;
+    const c3 = cross(c, a, p) * orientation;
+    return c1 >= -EPS && c2 >= -EPS && c3 >= -EPS;
+  };
+  let guard = points.length * points.length;
+  while (remaining.length > 3 && guard-- > 0) {
+    let clipped = false;
+    for (let i = 0; i < remaining.length; i++) {
+      const prev = remaining[(i + remaining.length - 1) % remaining.length]!;
+      const curr = remaining[i]!;
+      const next = remaining[(i + 1) % remaining.length]!;
+      const a = points[prev]!, b = points[curr]!, c = points[next]!;
+      if (cross(a, b, c) * orientation <= EPS) continue;
+      let containsVertex = false;
+      for (const candidate of remaining) {
+        if (candidate === prev || candidate === curr || candidate === next) continue;
+        if (pointInTriangle(points[candidate]!, a, b, c)) {
+          containsVertex = true;
+          break;
+        }
+      }
+      if (containsVertex) continue;
+      triangles.push({ a: prev, b: curr, c: next });
+      remaining.splice(i, 1);
+      clipped = true;
+      break;
+    }
+    if (!clipped) {
+      throw new GeometryError("DEGENERATE_POLYGON", "تعذر تقسيم المضلع إلى مثلثات؛ راجع الأركان المتقاربة أو المتداخلة.");
+    }
+  }
+  if (remaining.length !== 3) {
+    throw new GeometryError("DEGENERATE_POLYGON", "تعذر إكمال تقسيم المضلع إلى مثلثات.");
+  }
+  triangles.push({ a: remaining[0]!, b: remaining[1]!, c: remaining[2]! });
+  return triangles;
+}
