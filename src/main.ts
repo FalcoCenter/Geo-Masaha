@@ -236,8 +236,7 @@ get<HTMLButtonElement>("export").onclick = () => {
       ]);
     })
   ];
-  const blob = new Blob(["\uFEFF" + rows.map(row => row.join(",")).join("
-")], { type: "text/csv;charset=utf-8" });
+  const blob = new Blob(["\uFEFF" + rows.map(row => row.join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url; link.download = "GeoMasaha-field-test.csv"; link.click(); URL.revokeObjectURL(url);
