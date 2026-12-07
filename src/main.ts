@@ -39,7 +39,7 @@ app.innerHTML = `<main class="shell">
 <div class="actions"><button class="btn" id="manual-calculate" type="button">احسب المساحة اليدوية</button></div>
 <div class="quality" id="manual-guidance" aria-live="polite">ابدأ بإدخال ثلاثة أضلاع على الأقل.</div>
 <div class="stats"><div class="stat"><small>المساحة اليدوية (م²)</small><strong id="manual-area">—</strong></div><div class="stat"><small>المحيط اليدوي (م)</small><strong id="manual-perimeter">—</strong></div><div class="stat"><small>عدد المثلثات</small><strong id="manual-triangles">—</strong></div></div>
-<p class="notice">طريقة الأقطار المقترحة تفترض أرضًا محدبة، وأن الأقطار من A تقع داخلها. للأشكال المقعرة نحتاج اختيار تقسيم مختلف. لا يمكن استنتاج مساحة كل أرض غير منتظمة من أطوال أضلاعها وحدها.</p>
+<p class="notice">حساب الإحداثيات يدعم الأرض المحدبة والمقعرة بشرط أن يكون الحد مغلقًا وغير متقاطع. أما القياس اليدوي الحالي بالأضلاع والأقطار فيفترض أرضًا محدبة؛ وللأرض المقعرة يلزم رسم شكلها أو إدخال اتجاهات/زوايا إضافية لتحديد تقسيم داخلي صحيح. لا يمكن استنتاج المساحة من أطوال الأضلاع وحدها في كل الأشكال.</p>
 </section><footer class="hint" style="text-align:center;margin-top:24px">implemented by Falco-center</footer></main>`;
 
 const get = <T extends Element>(id: string): T => {
