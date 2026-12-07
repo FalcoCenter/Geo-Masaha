@@ -2,7 +2,7 @@ import "leaflet/dist/leaflet.css";
 import "./style.css";
 import L from "leaflet";
 import { polygonMetrics } from "./geometry/polygon.js";
-import { calculateManualSurvey } from "./geometry/manual-survey.js";
+import { calculateManualSurvey, vertexLabel } from "./geometry/manual-survey.js";
 import { projectLocal } from "./geometry/geographic.js";
 import { convertSquareMeters } from "./geometry/units.js";
 import type { GeographicPoint, PointSource } from "./geometry/types.js";
@@ -250,8 +250,8 @@ const unitToMeters: Record<string,number> = {mm:0.001,cm:0.01,m:1};
 function manualMeters(value:string,unit:string):number { return Number(value)*(unitToMeters[unit]??1); }
 function manualRenderInputs() {
   get<HTMLElement>("manual-sides").innerHTML = manualSideValues.map((item,i) => {
-    const a = String.fromCharCode(65 + (i % 26));
-    const b = String.fromCharCode(65 + ((i+1) % 26));
+    const a = vertexLabel(i);
+    const b = vertexLabel(i+1);
     const label = i === manualSideValues.length-1 ? `الضلع الختامي ${a} → A` : `الضلع ${a} → ${b}`;
     return `<div class="field"><label for="manual-side-${i}">${label}</label><div class="fields"><input id="manual-side-${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="الطول" value="${item.value}"><select id="manual-unit-${i}" aria-label="وحدة الضلع"><option value="mm" ${item.unit==="mm"?"selected":""}>ملليمتر</option><option value="cm" ${item.unit==="cm"?"selected":""}>سنتيمتر</option><option value="m" ${item.unit==="m"?"selected":""}>متر</option></select></div></div>`;
   }).join("");
@@ -262,7 +262,7 @@ function manualRenderInputs() {
   const n = manualSideValues.length, required = Math.max(0,n-3);
   if (!required) { get<HTMLElement>("manual-diagonals").innerHTML = '<p class="hint">المثلث لا يحتاج أقطارًا إضافية.</p>'; return; }
   get<HTMLElement>("manual-diagonals").innerHTML = `<h4>الأقطار الإضافية المطلوبة</h4><div class="fields">${Array.from({length:required},(_,i)=>{
-    const index=i+2, label=String.fromCharCode(65+index), item=manualDiagonalValues.get(index)??{value:"",unit:"m"};
+    const index=i+2, label=vertexLabel(index), item=manualDiagonalValues.get(index)??{value:"",unit:"m"};
     return `<div class="field"><label for="manual-diag-${index}">القطر A → ${label}</label><div class="fields"><input id="manual-diag-${index}" type="number" min="0" step="any" inputmode="decimal" placeholder="طول القطر" value="${item.value}"><select id="manual-diag-unit-${index}"><option value="mm" ${item.unit==="mm"?"selected":""}>ملليمتر</option><option value="cm" ${item.unit==="cm"?"selected":""}>سنتيمتر</option><option value="m" ${item.unit==="m"?"selected":""}>متر</option></select></div></div>`;
   }).join("")}</div><p class="hint">عدد الأقطار: ${required} · عدد المثلثات: ${n-2}</p>`;
   for(let index=2;index<=n-2;index++){
