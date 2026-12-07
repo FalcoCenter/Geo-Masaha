@@ -4,6 +4,7 @@ export interface ManualSurveyResult {
   areaM2: number;
   perimeterM: number;
   triangleAreasM2: number[];
+  crossCheckAreaM2?: number;
 }
 
 export interface RequiredDiagonal {
@@ -61,7 +62,8 @@ function heron(a: number, b: number, c: number): number {
  */
 export function calculateManualSurvey(
   sidesM: readonly number[],
-  diagonalsM: Readonly<Record<number, number>>
+  diagonalsM: Readonly<Record<number, number>>,
+  quadrilateralOtherDiagonalM?: number
 ): ManualSurveyResult {
   const n = sidesM.length;
   if (n < 3 || n > 100) {
@@ -87,9 +89,22 @@ export function calculateManualSurvey(
     triangleAreasM2.push(heron(aToCurrent, boundarySide, aToNext));
   }
 
+  const areaM2 = triangleAreasM2.reduce((sum, area) => sum + area, 0);
+  let crossCheckAreaM2: number | undefined;
+  if (n === 4 && quadrilateralOtherDiagonalM !== undefined) {
+    const bd = quadrilateralOtherDiagonalM;
+    const alternateFirst = heron(sidesM[0]!, sidesM[3]!, bd);
+    const alternateSecond = heron(sidesM[1]!, sidesM[2]!, bd);
+    crossCheckAreaM2 = alternateFirst + alternateSecond;
+    const allowedDifference = Math.max(0.02, areaM2 * 0.005);
+    if (Math.abs(crossCheckAreaM2 - areaM2) > allowedDifference) {
+      throw new GeometryError("DEGENERATE_POLYGON", "القطر الثاني BD لا يتفق مع الأضلاع والقطر AC؛ راجع القياسات.");
+    }
+  }
   return {
-    areaM2: triangleAreasM2.reduce((sum, area) => sum + area, 0),
+    areaM2,
     perimeterM: sidesM.reduce((sum, side) => sum + side, 0),
-    triangleAreasM2
+    triangleAreasM2,
+    ...(crossCheckAreaM2 === undefined ? {} : { crossCheckAreaM2 })
   };
 }
