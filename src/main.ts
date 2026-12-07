@@ -2,6 +2,7 @@ import "leaflet/dist/leaflet.css";
 import "./style.css";
 import L from "leaflet";
 import { polygonMetrics } from "./geometry/polygon.js";
+import { calculateManualSurvey } from "./geometry/manual-survey.js";
 import { projectLocal } from "./geometry/geographic.js";
 import { convertSquareMeters } from "./geometry/units.js";
 import type { GeographicPoint, PointSource } from "./geometry/types.js";
@@ -28,6 +29,17 @@ app.innerHTML = `<main class="shell">
 <div class="stat"><small>المساحة بالمتر المربع</small><strong id="m2">—</strong></div><div class="stat"><small>المحيط بالمتر</small><strong id="perimeter">—</strong></div>
 <div class="stat"><small>الفدان</small><strong id="feddan">—</strong></div><div class="stat"><small>القيراط</small><strong id="qirat">—</strong></div><div class="stat"><small>السهم</small><strong id="sahm">—</strong></div><div class="stat"><small>عدد الأركان</small><strong id="count">0 / 100</strong></div></div>
 <div class="actions"><button class="btn secondary" id="save">حفظ القياس على الجهاز</button><button class="btn secondary" id="export">تصدير CSV للاختبار</button></div><p class="hint" id="saved">الحفظ محلي على هذا المتصفح فقط في هذه النسخة.</p></div>
+</section>
+<section class="panel manual-survey" aria-labelledby="manual-title">
+<h3 id="manual-title">القياس اليدوي بالأضلاع والأقطار</h3>
+<p class="workflow">أدخل أطوال الأضلاع بالترتيب: AB ثم BC ثم CD… وآخر ضلع يغلق الشكل من آخر ركن إلى A. سيقترح البرنامج أقل أقطار لازمة للتقسيم إلى مثلثات.</p>
+<div id="manual-sides" class="fields"></div>
+<div class="actions"><button class="btn secondary" id="manual-add-side" type="button">إضافة ضلع</button><button class="btn secondary" id="manual-reset" type="button">إعادة ضبط القياس اليدوي</button></div>
+<div id="manual-diagonals"></div>
+<div class="actions"><button class="btn" id="manual-calculate" type="button">احسب المساحة اليدوية</button></div>
+<div class="quality" id="manual-guidance" aria-live="polite">ابدأ بإدخال ثلاثة أضلاع على الأقل.</div>
+<div class="stats"><div class="stat"><small>المساحة اليدوية (م²)</small><strong id="manual-area">—</strong></div><div class="stat"><small>المحيط اليدوي (م)</small><strong id="manual-perimeter">—</strong></div><div class="stat"><small>عدد المثلثات</small><strong id="manual-triangles">—</strong></div></div>
+<p class="notice">طريقة الأقطار المقترحة تفترض أرضًا محدبة، وأن الأقطار من A تقع داخلها. للأشكال المقعرة نحتاج اختيار تقسيم مختلف. لا يمكن استنتاج مساحة كل أرض غير منتظمة من أطوال أضلاعها وحدها.</p>
 </section><footer class="hint" style="text-align:center;margin-top:24px">implemented by Falco-center</footer></main>`;
 
 const get = <T extends Element>(id: string): T => {
@@ -231,6 +243,54 @@ get<HTMLButtonElement>("export").onclick = () => {
   link.href = url; link.download = "GeoMasaha-field-test.csv"; link.click(); URL.revokeObjectURL(url);
 };
 try {
+
+const manualSideValues: { value: string; unit: string }[] = [{value:"",unit:"m"},{value:"",unit:"m"},{value:"",unit:"m"}];
+const manualDiagonalValues = new Map<number,{value:string;unit:string}>();
+const unitToMeters: Record<string,number> = {mm:0.001,cm:0.01,m:1};
+function manualMeters(value:string,unit:string):number { return Number(value)*(unitToMeters[unit]??1); }
+function manualRenderInputs() {
+  get<HTMLElement>("manual-sides").innerHTML = manualSideValues.map((item,i) => {
+    const a = String.fromCharCode(65 + (i % 26));
+    const b = String.fromCharCode(65 + ((i+1) % 26));
+    const label = i === manualSideValues.length-1 ? `الضلع الختامي ${a} → A` : `الضلع ${a} → ${b}`;
+    return `<div class="field"><label for="manual-side-${i}">${label}</label><div class="fields"><input id="manual-side-${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="الطول" value="${item.value}"><select id="manual-unit-${i}" aria-label="وحدة الضلع"><option value="mm" ${item.unit==="mm"?"selected":""}>ملليمتر</option><option value="cm" ${item.unit==="cm"?"selected":""}>سنتيمتر</option><option value="m" ${item.unit==="m"?"selected":""}>متر</option></select></div></div>`;
+  }).join("");
+  manualSideValues.forEach((item,i) => {
+    get<HTMLInputElement>(`manual-side-${i}`).oninput = e => item.value = (e.target as HTMLInputElement).value;
+    get<HTMLSelectElement>(`manual-unit-${i}`).onchange = e => item.unit = (e.target as HTMLSelectElement).value;
+  });
+  const n = manualSideValues.length, required = Math.max(0,n-3);
+  if (!required) { get<HTMLElement>("manual-diagonals").innerHTML = '<p class="hint">المثلث لا يحتاج أقطارًا إضافية.</p>'; return; }
+  get<HTMLElement>("manual-diagonals").innerHTML = `<h4>الأقطار الإضافية المطلوبة</h4><div class="fields">${Array.from({length:required},(_,i)=>{
+    const index=i+2, label=String.fromCharCode(65+index), item=manualDiagonalValues.get(index)??{value:"",unit:"m"};
+    return `<div class="field"><label for="manual-diag-${index}">القطر A → ${label}</label><div class="fields"><input id="manual-diag-${index}" type="number" min="0" step="any" inputmode="decimal" placeholder="طول القطر" value="${item.value}"><select id="manual-diag-unit-${index}"><option value="mm" ${item.unit==="mm"?"selected":""}>ملليمتر</option><option value="cm" ${item.unit==="cm"?"selected":""}>سنتيمتر</option><option value="m" ${item.unit==="m"?"selected":""}>متر</option></select></div></div>`;
+  }).join("")}</div><p class="hint">عدد الأقطار: ${required} · عدد المثلثات: ${n-2}</p>`;
+  for(let index=2;index<=n-2;index++){
+    const item=manualDiagonalValues.get(index)??{value:"",unit:"m"};
+    get<HTMLInputElement>(`manual-diag-${index}`).oninput=e=>{item.value=(e.target as HTMLInputElement).value;manualDiagonalValues.set(index,item);};
+    get<HTMLSelectElement>(`manual-diag-unit-${index}`).onchange=e=>{item.unit=(e.target as HTMLSelectElement).value;manualDiagonalValues.set(index,item);};
+    manualDiagonalValues.set(index,item);
+  }
+}
+get<HTMLButtonElement>("manual-add-side").onclick=()=>{if(manualSideValues.length>=MAX_VERTICES)return;manualSideValues.push({value:"",unit:"m"});manualRenderInputs();};
+get<HTMLButtonElement>("manual-reset").onclick=()=>{manualSideValues.splice(0,manualSideValues.length,{value:"",unit:"m"},{value:"",unit:"m"},{value:"",unit:"m"});manualDiagonalValues.clear();manualRenderInputs();for(const id of ["manual-area","manual-perimeter","manual-triangles"])get<HTMLElement>(id).textContent="—";get<HTMLElement>("manual-guidance").textContent="تمت إعادة الضبط.";};
+get<HTMLButtonElement>("manual-calculate").onclick=()=>{
+  try{
+    const sides=manualSideValues.map(x=>manualMeters(x.value,x.unit));
+    const diagonals:Record<number,number>={};
+    for(const [i,x] of manualDiagonalValues)diagonals[i]=manualMeters(x.value,x.unit);
+    const result=calculateManualSurvey(sides,diagonals);
+    get<HTMLElement>("manual-area").textContent=result.areaM2.toFixed(2);
+    get<HTMLElement>("manual-perimeter").textContent=result.perimeterM.toFixed(2);
+    get<HTMLElement>("manual-triangles").textContent=String(result.triangleAreasM2.length);
+    get<HTMLElement>("manual-guidance").textContent="اكتمل الحساب وفق تقسيم المثلثات. تأكد ميدانيًا أن الأقطار تقع داخل حدود الأرض.";
+  }catch(error){
+    for(const id of ["manual-area","manual-perimeter","manual-triangles"])get<HTMLElement>(id).textContent="—";
+    get<HTMLElement>("manual-guidance").textContent=error instanceof Error?error.message:"تعذر الحساب؛ راجع الأطوال.";
+  }
+};
+manualRenderInputs();
+
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
     const parsed: unknown = JSON.parse(saved);
