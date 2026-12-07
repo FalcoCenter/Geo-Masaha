@@ -35,7 +35,7 @@ app.innerHTML = `<main class="shell">
 <h3 id="manual-title">القياس اليدوي بالأضلاع والأقطار</h3>
 <p class="workflow">أدخل أطوال الأضلاع بالترتيب: AB ثم BC ثم CD… وآخر ضلع يغلق الشكل من آخر ركن إلى A. سيقترح البرنامج أقل أقطار لازمة للتقسيم إلى مثلثات.</p>
 <div class="sketch-tools"><button class="btn secondary" id="sketch-offline" type="button">رسم بدون خريطة</button><button class="btn secondary" id="sketch-map" type="button">رسم فوق الخريطة</button><button class="btn secondary" id="sketch-undo" type="button">تراجع عن آخر ركن</button><button class="btn secondary" id="sketch-close" type="button">إغلاق الشكل</button><button class="btn danger" id="sketch-clear" type="button">مسح الرسم</button></div><p class="hint" id="sketch-help">اختر طريقة الرسم، ثم أضف الأركان بالترتيب حول الأرض. الرسم تقريبي لتحديد شكل المضلع والتقسيم فقط.</p><div id="offline-sketch-wrap"><canvas id="offline-sketch" width="900" height="420" aria-label="مساحة رسم حدود الأرض"></canvas></div><div id="manual-sides" class="fields"></div>
-<div class="actions"><button class="btn secondary" id="manual-add-side" type="button">إضافة ضلع</button><button class="btn secondary" id="manual-reset" type="button">إعادة ضبط القياس اليدوي</button></div>
+<div class="actions"><button class="btn secondary" id="manual-reset" type="button">إعادة ضبط القياس اليدوي</button></div>
 <div id="manual-diagonals"></div>
 <div class="actions"><button class="btn" id="manual-calculate" type="button">احسب المساحة اليدوية</button></div>
 <div class="quality" id="manual-guidance" aria-live="polite">ابدأ بإدخال ثلاثة أضلاع على الأقل.</div>
@@ -272,7 +272,7 @@ function redrawSketch(){
    if(manualSketchClosed&&pts.length>=3)offlineCtx.closePath();
    offlineCtx.strokeStyle="#e5bd5d";offlineCtx.lineWidth=4;offlineCtx.stroke();
    if(manualSketchClosed){offlineCtx.fillStyle="rgba(200,163,77,.16)";offlineCtx.fill();}
-   pts.forEach((p,i)=>{offlineCtx.beginPath();offlineCtx.arc(p.x*offlineCanvas.width,p.y*offlineCanvas.height,9,0,Math.PI*2);offlineCtx.fillStyle="#e5bd5d";offlineCtx.fill();offlineCtx.fillStyle="#17140d";offlineCtx.font="bold 16px Cairo";offlineCtx.fillText(String.fromCharCode(65+i),p.x*offlineCanvas.width+12,p.y*offlineCanvas.height-10);});
+   pts.forEach((p,i)=>{offlineCtx.beginPath();offlineCtx.arc(p.x*offlineCanvas.width,p.y*offlineCanvas.height,9,0,Math.PI*2);offlineCtx.fillStyle="#e5bd5d";offlineCtx.fill();offlineCtx.fillStyle="#17140d";offlineCtx.font="bold 16px Cairo";offlineCtx.fillText(vertexLabel(i),p.x*offlineCanvas.width+12,p.y*offlineCanvas.height-10);});
    if(manualSketchClosed) manualTriangles.forEach(t=>{const a=pts[t.a]!,b=pts[t.b]!,c=pts[t.c]!;offlineCtx.beginPath();offlineCtx.moveTo(a.x*offlineCanvas.width,a.y*offlineCanvas.height);offlineCtx.lineTo(b.x*offlineCanvas.width,b.y*offlineCanvas.height);offlineCtx.lineTo(c.x*offlineCanvas.width,c.y*offlineCanvas.height);offlineCtx.closePath();offlineCtx.strokeStyle="#7dbb8b";offlineCtx.lineWidth=2;offlineCtx.stroke();});
   }
  }
@@ -324,7 +324,7 @@ get<HTMLButtonElement>("sketch-close").onclick=()=>{
 function manualRenderInputs(){
  const n=manualSketchPoints.length;
  get<HTMLElement>("manual-sides").innerHTML=n?manualSideValues.map((item,i)=>{
-  const a=String.fromCharCode(65+i),b=i===n-1?"A":String.fromCharCode(66+i);
+  const a=String.fromCharCode(65+i),b=i===n-1?"A":vertexLabel(i+1);
   return `<div class="field"><label for="manual-side-${i}">الضلع ${a} → ${b}</label><div class="fields"><input id="manual-side-${i}" type="number" min="0" step="any" inputmode="decimal" placeholder="الطول" value="${item.value}"><select id="manual-unit-${i}"><option value="mm" ${item.unit==="mm"?"selected":""}>ملليمتر</option><option value="cm" ${item.unit==="cm"?"selected":""}>سنتيمتر</option><option value="m" ${item.unit==="m"?"selected":""}>متر</option></select></div></div>`;
  }).join(""):'<p class="hint">ارسم ثلاثة أركان على الأقل ثم أغلق الشكل لتظهر خانات الأطوال.</p>';
  manualSideValues.forEach((item,i)=>{get<HTMLInputElement>(`manual-side-${i}`).oninput=e=>item.value=(e.target as HTMLInputElement).value;get<HTMLSelectElement>(`manual-unit-${i}`).onchange=e=>item.unit=(e.target as HTMLSelectElement).value;});
@@ -332,11 +332,10 @@ function manualRenderInputs(){
  if(!manualSketchClosed||!manualTriangles.length){d.innerHTML='<p class="hint">بعد إغلاق شكل صالح، سيحدد التطبيق الأقطار الداخلية اللازمة.</p>';return;}
  d.innerHTML='<h4>الأقطار الداخلية التي اختارها التطبيق</h4><div class="fields">'+manualDiagonalKeys.map(k=>{
   const [a,b]=k.split("-").map(Number),item=manualDiagonalValues.get(k)??{value:"",unit:"m"};
-  return `<div class="field"><label for="manual-diag-${k}">القطر ${String.fromCharCode(65+a!)} → ${String.fromCharCode(65+b!)}</label><div class="fields"><input id="manual-diag-${k}" type="number" min="0" step="any" placeholder="طول القطر" value="${item.value}"><select id="manual-diag-unit-${k}"><option value="mm" ${item.unit==="mm"?"selected":""}>ملليمتر</option><option value="cm" ${item.unit==="cm"?"selected":""}>سنتيمتر</option><option value="m" ${item.unit==="m"?"selected":""}>متر</option></select></div></div>`;
+  return `<div class="field"><label for="manual-diag-${k}">القطر ${vertexLabel(a!)} → ${vertexLabel(b!)}</label><div class="fields"><input id="manual-diag-${k}" type="number" min="0" step="any" placeholder="طول القطر" value="${item.value}"><select id="manual-diag-unit-${k}"><option value="mm" ${item.unit==="mm"?"selected":""}>ملليمتر</option><option value="cm" ${item.unit==="cm"?"selected":""}>سنتيمتر</option><option value="m" ${item.unit==="m"?"selected":""}>متر</option></select></div></div>`;
  }).join("")+'</div><p class="hint">الأقطار الخضراء في الرسم هي أقطار التقسيم الداخلي المقترحة. عدد المثلثات: '+manualTriangles.length+'</p>';
  manualDiagonalKeys.forEach(k=>{const item=manualDiagonalValues.get(k)??{value:"",unit:"m"};manualDiagonalValues.set(k,item);get<HTMLInputElement>(`manual-diag-${k}`).oninput=e=>item.value=(e.target as HTMLInputElement).value;get<HTMLSelectElement>(`manual-diag-unit-${k}`).onchange=e=>item.unit=(e.target as HTMLSelectElement).value;});
 }
-get<HTMLButtonElement>("manual-add-side").onclick=()=>get<HTMLElement>("manual-guidance").textContent="أضف الركن التالي من خلال الرسم؛ ستظهر خانة الضلع تلقائيًا.";
 get<HTMLButtonElement>("manual-reset").onclick=()=>{manualSketchPoints=[];manualSketchClosed=false;manualDiagonalValues.clear();refreshManualShape();for(const id of ["manual-area","manual-perimeter","manual-triangles"])get<HTMLElement>(id).textContent="—";get<HTMLElement>("manual-guidance").textContent="تمت إعادة ضبط القياس اليدوي.";};
 get<HTMLButtonElement>("manual-calculate").onclick=()=>{
  try{
