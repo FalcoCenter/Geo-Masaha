@@ -246,6 +246,7 @@ try {
 
 const manualSideValues: { value: string; unit: string }[] = [{value:"",unit:"m"},{value:"",unit:"m"},{value:"",unit:"m"}];
 const manualDiagonalValues = new Map<number,{value:string;unit:string}>();
+let manualBDValue = {value:"",unit:"m"};
 const unitToMeters: Record<string,number> = {mm:0.001,cm:0.01,m:1};
 function manualMeters(value:string,unit:string):number { return Number(value)*(unitToMeters[unit]??1); }
 function manualRenderInputs() {
@@ -271,19 +272,25 @@ function manualRenderInputs() {
     get<HTMLSelectElement>(`manual-diag-unit-${index}`).onchange=e=>{item.unit=(e.target as HTMLSelectElement).value;manualDiagonalValues.set(index,item);};
     manualDiagonalValues.set(index,item);
   }
+  if(n===4){
+    get<HTMLElement>("manual-diagonals").innerHTML += '<div class="field"><label for="manual-diag-bd">قطر إضافي اختياري B → D للتحقق</label><div class="fields"><input id="manual-diag-bd" type="number" min="0" step="any" placeholder="طول القطر الثاني" value="'+manualBDValue.value+'"><select id="manual-diag-bd-unit"><option value="mm" '+(manualBDValue.unit==="mm"?"selected":"")+'>ملليمتر</option><option value="cm" '+(manualBDValue.unit==="cm"?"selected":"")+'>سنتيمتر</option><option value="m" '+(manualBDValue.unit==="m"?"selected":"")+'>متر</option></select></div></div><p class="hint">القطر AC يكفي للحساب، وBD اختياري للتحقق من توافق القياسات.</p>';
+    get<HTMLInputElement>("manual-diag-bd").oninput=e=>manualBDValue.value=(e.target as HTMLInputElement).value;
+    get<HTMLSelectElement>("manual-diag-bd-unit").onchange=e=>manualBDValue.unit=(e.target as HTMLSelectElement).value;
+  }
 }
 get<HTMLButtonElement>("manual-add-side").onclick=()=>{if(manualSideValues.length>=MAX_VERTICES)return;manualSideValues.push({value:"",unit:"m"});manualRenderInputs();};
-get<HTMLButtonElement>("manual-reset").onclick=()=>{manualSideValues.splice(0,manualSideValues.length,{value:"",unit:"m"},{value:"",unit:"m"},{value:"",unit:"m"});manualDiagonalValues.clear();manualRenderInputs();for(const id of ["manual-area","manual-perimeter","manual-triangles"])get<HTMLElement>(id).textContent="—";get<HTMLElement>("manual-guidance").textContent="تمت إعادة الضبط.";};
+get<HTMLButtonElement>("manual-reset").onclick=()=>{manualSideValues.splice(0,manualSideValues.length,{value:"",unit:"m"},{value:"",unit:"m"},{value:"",unit:"m"});manualDiagonalValues.clear();manualBDValue={value:"",unit:"m"};manualRenderInputs();for(const id of ["manual-area","manual-perimeter","manual-triangles"])get<HTMLElement>(id).textContent="—";get<HTMLElement>("manual-guidance").textContent="تمت إعادة الضبط.";};
 get<HTMLButtonElement>("manual-calculate").onclick=()=>{
   try{
     const sides=manualSideValues.map(x=>manualMeters(x.value,x.unit));
     const diagonals:Record<number,number>={};
     for(const [i,x] of manualDiagonalValues)diagonals[i]=manualMeters(x.value,x.unit);
-    const result=calculateManualSurvey(sides,diagonals);
+    const bd=manualSideValues.length===4&&manualBDValue.value.trim()?manualMeters(manualBDValue.value,manualBDValue.unit):undefined;
+    const result=calculateManualSurvey(sides,diagonals,bd);
     get<HTMLElement>("manual-area").textContent=result.areaM2.toFixed(2);
     get<HTMLElement>("manual-perimeter").textContent=result.perimeterM.toFixed(2);
     get<HTMLElement>("manual-triangles").textContent=String(result.triangleAreasM2.length);
-    get<HTMLElement>("manual-guidance").textContent="اكتمل الحساب وفق تقسيم المثلثات. تأكد ميدانيًا أن الأقطار تقع داخل حدود الأرض.";
+    get<HTMLElement>("manual-guidance").textContent=result.crossCheckAreaM2===undefined?"اكتمل الحساب. القطر الثاني اختياري ولم يُستخدم للتحقق.":"اكتمل الحساب واجتاز القطر الثاني فحص التوافق؛ مساحة التحقق "+result.crossCheckAreaM2.toFixed(2)+" م².";
   }catch(error){
     for(const id of ["manual-area","manual-perimeter","manual-triangles"])get<HTMLElement>(id).textContent="—";
     get<HTMLElement>("manual-guidance").textContent=error instanceof Error?error.message:"تعذر الحساب؛ راجع الأطوال.";
