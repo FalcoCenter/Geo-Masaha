@@ -192,12 +192,12 @@ get<HTMLButtonElement>("review-map").onclick = () => {
     return;
   }
   const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(latitude + "," + longitude)}`;
-  const opened = window.open(url, "_blank", "noopener,noreferrer");
-  if (!opened) {
-    say("تعذر فتح نافذة الخرائط تلقائيًا. اسمح بفتح الروابط الخارجية ثم أعد المحاولة.");
-    return;
-  }
-  say(`تم فتح موقع الركن للمراجعة على Google Maps: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}. ارجع إلى GeoMasaha بعد المراجعة؛ بيانات القياس تظل محفوظة.`);
+  const link = document.createElement("a");
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.click();
+  say(`تم طلب فتح موقع الركن للمراجعة على Google Maps: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}. ارجع إلى GeoMasaha بعد المراجعة؛ بيانات القياس تظل محفوظة.`);
 };
 get<HTMLButtonElement>("undo").onclick = () => { points.pop(); pendingGpsPointIndex = null; render(); };
 get<HTMLButtonElement>("clear").onclick = () => { points = []; pendingGpsPointIndex = null; render(); say("تم مسح النقاط من الشاشة."); };
