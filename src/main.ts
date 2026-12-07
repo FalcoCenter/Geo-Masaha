@@ -367,7 +367,7 @@ get<HTMLButtonElement>("manual-calculate").onclick=()=>{
   get<HTMLElement>("manual-guidance").textContent="اكتمل حساب المساحة من الأضلاع والأقطار المدخلة وفق التقسيم الداخلي الظاهر. تحقق ميدانيًا من القياسات.";
  }catch(e){for(const id of ["manual-area","manual-perimeter","manual-triangles"])get<HTMLElement>(id).textContent="—";get<HTMLElement>("manual-guidance").textContent=e instanceof Error?e.message:"تعذر الحساب؛ راجع الأطوال والرسم.";}
 };
-manualRenderInputs();redrawSketch();};
+manualRenderInputs();redrawSketch();
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
     const parsed: unknown = JSON.parse(saved);
