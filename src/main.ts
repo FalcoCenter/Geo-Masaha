@@ -58,7 +58,7 @@ const satellite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/servi
 });
 street.addTo(map);
 L.control.layers({ "الشوارع": street, "الأقمار الصناعية": satellite }, undefined, { position: "topright" }).addTo(map);
-const geometryLayer = L.layerGroup().addTo(map);
+const geometryLayer = L.layerGroup().addTo(map);\nlet manualSketchMode: "offline" | "map" = "offline";
 
 function clearStats() {
   for (const id of ["m2", "perimeter", "feddan", "qirat", "sahm"]) get<HTMLElement>(id).textContent = "—";
