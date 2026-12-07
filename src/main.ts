@@ -20,7 +20,7 @@ app.innerHTML = `<main class="shell">
 <section class="panel map-panel"><div class="map-heading"><h3>خريطة قياس الأرض</h3><span class="map-tip">اضغط على الخريطة لإضافة ركن</span></div><div id="map" role="application" aria-label="خريطة تفاعلية لإضافة أركان الأرض"></div><p class="map-attribution">الخرائط تتطلب اتصالًا بالإنترنت. طبقة الشوارع من OpenStreetMap، وصور الأقمار الصناعية من Esri.</p></section>
 <section class="layout">
 <div class="panel"><h3>إضافة ركن بالإحداثيات</h3><div class="fields"><div class="field"><label for="lat">خط العرض Latitude</label><input id="lat" type="number" step="any" placeholder="25.6872"></div><div class="field"><label for="lon">خط الطول Longitude</label><input id="lon" type="number" step="any" placeholder="32.6396"></div></div>
-<p class="workflow">طريقة التسجيل: أضف الركن أولًا ثم اضغط GPS ليحدّث نفس الركن بثلاث قراءات، أو اضغط GPS مباشرة لإنشاء ركن جديد. لا تضغط «إضافة الركن» مرة ثانية بعد نجاح GPS.</p><div class="actions"><button class="btn" id="add">إضافة الركن</button><button class="btn secondary" id="gps">تسجيل GPS (3 قراءات)</button><button class="btn secondary" id="undo">حذف آخر ركن</button><button class="btn danger" id="clear">مسح الكل</button></div>
+<p class="workflow">طريقة التسجيل: أضف الركن أولًا ثم اضغط GPS ليحدّث نفس الركن بثلاث قراءات، أو اضغط GPS مباشرة لإنشاء ركن جديد. لا تضغط «إضافة الركن» مرة ثانية بعد نجاح GPS.</p><div class="actions"><button class="btn" id="add">إضافة الركن</button><button class="btn secondary" id="gps">تسجيل GPS (3 قراءات)</button><button class="btn secondary" id="review-map">مراجعة الركن على Google Maps</button><button class="btn secondary" id="undo">حذف آخر ركن</button><button class="btn danger" id="clear">مسح الكل</button></div>
 <p class="status" id="status" aria-live="polite">ابدأ بالضغط على الخريطة أو أدخل إحداثيات الركن الأول.</p><div class="points" id="points"></div>
 <div class="quality" id="quality" aria-live="polite">بيانات GPS: لا توجد قراءات مسجلة بعد.</div>
 <div class="notice">تنبيه الدقة: الهاتف يسجل دقة GPS التي يعلنها نظام التشغيل، وهي تقديرية وليست ضمانًا للخطأ الفعلي. اختر كل ركن من موضع ثابت وواضح، وكرر القياس. لا تستخدم هذه النتائج لإثبات الحدود القانونية أو أعمال الرفع المساحي المعتمدة.</div></div>
@@ -178,6 +178,26 @@ get<HTMLButtonElement>("gps").onclick = async () => {
   } finally {
     button.disabled = false;
   }
+};
+get<HTMLButtonElement>("review-map").onclick = () => {
+  const latest = points[points.length - 1];
+  const latInput = get<HTMLInputElement>("lat").value.trim();
+  const lonInput = get<HTMLInputElement>("lon").value.trim();
+  const latitude = latest?.latitude ?? Number(latInput);
+  const longitude = latest?.longitude ?? Number(lonInput);
+  if ((!latest && (!latInput || !lonInput)) ||
+      !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+      Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
+    say("أضف ركنًا أو سجّل GPS أولًا، ثم افتح مراجعته على الخريطة.");
+    return;
+  }
+  const url = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(latitude + "," + longitude)}`;
+  const opened = window.open(url, "_blank", "noopener,noreferrer");
+  if (!opened) {
+    say("تعذر فتح نافذة الخرائط تلقائيًا. اسمح بفتح الروابط الخارجية ثم أعد المحاولة.");
+    return;
+  }
+  say(`تم فتح موقع الركن للمراجعة على Google Maps: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}. ارجع إلى GeoMasaha بعد المراجعة؛ بيانات القياس تظل محفوظة.`);
 };
 get<HTMLButtonElement>("undo").onclick = () => { points.pop(); pendingGpsPointIndex = null; render(); };
 get<HTMLButtonElement>("clear").onclick = () => { points = []; pendingGpsPointIndex = null; render(); say("تم مسح النقاط من الشاشة."); };
