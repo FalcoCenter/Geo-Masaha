@@ -30,7 +30,7 @@ export function calculateMeasuredTriangulation(
     if((a+1)%n===b) return sidesM[a]!;
     if((b+1)%n===a) return sidesM[b]!;
     const value=diagonalsM[edgeKey(a,b)];
-    if(!Number.isFinite(value)||value<=0) throw new GeometryError("NON_FINITE_COORDINATE",`أدخل طول القطر ${String.fromCharCode(65+a)}–${String.fromCharCode(65+b)}.`);
+    if(value===undefined||!Number.isFinite(value)||value<=0) throw new GeometryError("NON_FINITE_COORDINATE",`أدخل طول القطر ${String.fromCharCode(65+a)}–${String.fromCharCode(65+b)}.`);
     return value;
   };
   const triangleAreasM2=triangles.map(t=>heron(edgeLength(t.a,t.b),edgeLength(t.b,t.c),edgeLength(t.c,t.a)));
